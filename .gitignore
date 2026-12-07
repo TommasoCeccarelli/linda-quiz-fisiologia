@@ -1,0 +1,5 @@
+# Local Netlify folder
+.netlify
+
+# Dipendenze (Netlify le installa da solo)
+node_modules

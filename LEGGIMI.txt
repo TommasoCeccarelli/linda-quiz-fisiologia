@@ -1,0 +1,44 @@
+QUIZ FISIOLOGIA CELLULARE - versione con profili salvati online
+
+NOVITÀ
+Ora si accede con EMAIL e PIN di 4 cifre, e i profili sono salvati online su
+Netlify (Netlify Blobs, incluso nel piano gratuito, nessun altro servizio esterno).
+- Prima volta: scrivi email e scegli un PIN, poi inserisci il nome e conferma il PIN.
+- Sugli altri dispositivi: stessa email e stesso PIN, e ritrovi tutti i progressi.
+- Il dispositivo ricorda l'accesso: non serve rimettere il PIN ogni volta.
+  Dal profilo c'è "Esci da questo dispositivo" (i dati restano salvati online).
+- Il PIN non è salvato in chiaro. Dopo 5 PIN sbagliati di fila l'accesso si
+  blocca per 15 minuti.
+- I profili creati prima di questa versione restano sul dispositivo: in home
+  compare "Salva online" per collegarli a un'email (i progressi vengono uniti).
+- Senza internet l'app funziona lo stesso e sincronizza quando torna la rete.
+- PIN dimenticato: non c'è recupero automatico. Il proprietario del sito può
+  eliminare il profilo da Netlify (Blobs > store "profili-quiz", elemento
+  "u:email") e la persona lo ricrea con un nuovo PIN.
+
+STRUTTURA
+- public/                    il sito (index.html, app.js, style.css, questions.js)
+- netlify/functions/profile.mjs  la funzione che salva e legge i profili
+- netlify.toml, package.json     configurazione per Netlify
+- _da_cancellare/            file vecchi che puoi eliminare
+
+COME PUBBLICARE (importante)
+Il trascinamento della cartella su app.netlify.com/drop NON pubblica le funzioni,
+quindi con quel metodo il salvataggio online non funziona. Si pubblica una volta
+dal terminale, così:
+1. Installa Node.js da https://nodejs.org (versione LTS), se non c'è già.
+2. Apri il terminale dentro questa cartella e scrivi, uno alla volta:
+     npm install
+     npx netlify-cli login
+     npx netlify-cli link        (scegli il sito del quiz già esistente)
+     npx netlify-cli deploy --prod
+3. Fatto: il sito resta allo stesso indirizzo di prima.
+Per le modifiche future basta rifare solo: npx netlify-cli deploy --prod
+
+VEDERE I PROFILI SALVATI
+Netlify > il sito > Blobs > store "profili-quiz": c'è un elemento per ogni email (u:email).
+
+MODIFICARE DOMANDE O SPIEGAZIONI
+Apri public/questions.js con un editor di testo. Ogni riga è una domanda:
+ q = testo, o = opzioni, a = posizione della risposta corretta (0 = prima),
+ e = spiegazione, n = nota "da verificare con il docente" (facoltativa).
