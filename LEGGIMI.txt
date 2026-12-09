@@ -52,3 +52,11 @@ I numeri di pagina (p) sono quelli del PDF. Nota: nel PDF le pagine 246-259
 ripetono le 232-245. La cartella dispensa/ NON viene pubblicata sul sito
 (Netlify pubblica solo public/).
 Le domande senza spiegazione sono quelle il cui argomento non è nella dispensa.
+
+QUIZ FATTI IN AULA
+In home c'è la sezione "Quiz fatto in aula" con il ripasso a quiz della
+lezione 18 (06/11/2025, dispensa p. 186): 14 domande con le risposte date in
+aula e la teoria. Si può rifare in ordine o leggere domande e risposte.
+È definito in public/questions.js (window.QUIZ_AULA): per aggiungere un altro
+quiz in aula basta aggiungere un oggetto con lezione, data, pagina, titolo e la
+lista degli id delle domande (le domande devono esistere nella banca dati).

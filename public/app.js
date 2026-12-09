@@ -7,6 +7,7 @@
 
   var DATA = window.QUIZ_DATA || [];
   var CH = window.QUIZ_CHAPTERS || [];
+  var AULA = window.QUIZ_AULA || [];
   var BY_ID = {};
   DATA.forEach(function (q) { BY_ID[q.id] = q; });
   var LETTERS = 'ABCDEFGH';
@@ -501,12 +502,30 @@
       '<button class="switch" role="switch" aria-checked="' + su.feedback + '" aria-label="Feedback immediato" data-action="toggle-feedback"></button></div>' +
       '<button class="btn btn-primary" data-action="start"' + (n ? '' : ' disabled') + '>' + IC.play + (n ? 'Inizia Quiz (' + n + ' Domande Casuali)' : 'Nessuna domanda disponibile con questi filtri') + '</button>' +
       '</section>';
-    return strip + vExamCard() + hero + setup;
+    return strip + vExamCard() + vAulaCard() + hero + setup;
+  }
+
+  /* ----- quiz fatti in aula (dalla dispensa) ----- */
+  function aulaQs(A) { return A.ids.map(function (id) { return BY_ID[id]; }).filter(Boolean); }
+  function vAulaCard() {
+    if (!AULA.length) return '';
+    return AULA.map(function (A, k) {
+      var qs = aulaQs(A);
+      if (!qs.length) return '';
+      var list = qs.map(function (q, i) {
+        return '<details class="rev"><summary><span class="dot num">' + (i + 1) + '</span><span class="rq">' + esc(q.q) + '<small>' + esc(chName(q.c)) + '</small></span><span class="chev">' + IC.chev + '</span></summary><div class="rev-body">' +
+          '<div class="line ok">Risposta data in aula: ' + esc(q.o[q.a]) + '</div>' + expBox(q, 'neutral', 'Teoria') + '</div></details>';
+      }).join('');
+      return '<section class="card aula-card"><span class="pill">Quiz fatto in aula</span><h2>Lezione ' + A.lezione + ' · ' + esc(A.data) + '</h2>' +
+        '<p class="muted small" style="margin-bottom:16px">' + esc(A.titolo) + ': le ' + qs.length + ' domande del ripasso a quiz fatto a lezione (dispensa, pagina ' + A.pagina + '), con le risposte date in aula e la spiegazione presa dalla teoria. Le domande sono le stesse della banca dati.</p>' +
+        '<button class="btn btn-primary" data-action="aula-start" data-v="' + k + '">' + IC.play + 'Rifai il quiz (' + qs.length + ' domande, in ordine)</button>' +
+        '<details class="aula-list"><summary>Vedi domande, risposte e teoria</summary>' + list + '</details></section>';
+    }).join('');
   }
 
   /* ----- quiz ----- */
   function startQuiz(questions, opts) {
-    var items = shuffle(questions).map(function (q) { return { q: q, order: buildOrder(q), sel: null, done: false, showExp: false }; });
+    var items = (opts.keepOrder ? questions.slice() : shuffle(questions)).map(function (q) { return { q: q, order: buildOrder(q), sel: null, done: false, showExp: false }; });
     S.quiz = { items: items, idx: 0, c: 0, w: 0, feedback: opts.feedback, label: opts.label, start: Date.now() };
     go('quiz');
   }
@@ -861,6 +880,10 @@
       var su = S.setup, qs = shuffle(pool(su.chapters, su.mode));
       if (su.count !== 'all') qs = qs.slice(0, su.count);
       if (qs.length) startQuiz(qs, { feedback: su.feedback, label: setupLabel() });
+    },
+    'aula-start': function (el) {
+      var A = AULA[+el.getAttribute('data-v')], qs = A ? aulaQs(A) : [];
+      if (qs.length) startQuiz(qs, { feedback: true, keepOrder: true, label: 'Quiz in aula · Lezione ' + A.lezione });
     },
     answer: function (el) { answer(+el.getAttribute('data-pos')); },
     'show-exp': function () { S.quiz.items[S.quiz.idx].showExp = true; render(); },
