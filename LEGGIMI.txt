@@ -41,4 +41,14 @@ Netlify > il sito > Blobs > store "profili-quiz": c'è un elemento per ogni emai
 MODIFICARE DOMANDE O SPIEGAZIONI
 Apri public/questions.js con un editor di testo. Ogni riga è una domanda:
  q = testo, o = opzioni, a = posizione della risposta corretta (0 = prima),
- e = spiegazione, n = nota "da verificare con il docente" (facoltativa).
+ e = spiegazione, p = pagine della dispensa da cui viene la spiegazione,
+ n = nota "da verificare con il docente" (facoltativa).
+Se e è vuota ("") la domanda mostra solo la risposta corretta, senza riquadro.
+
+FONTE DELLE SPIEGAZIONI
+Le spiegazioni sono basate sulla dispensa del corso:
+ dispensa/FISIOLOGIA CELLULARE 2025-26.pdf  (sbobinature lezioni 1-24)
+I numeri di pagina (p) sono quelli del PDF. Nota: nel PDF le pagine 246-259
+ripetono le 232-245. La cartella dispensa/ NON viene pubblicata sul sito
+(Netlify pubblica solo public/).
+Le domande senza spiegazione sono quelle il cui argomento non è nella dispensa.

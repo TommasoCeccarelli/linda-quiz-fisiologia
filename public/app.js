@@ -511,8 +511,12 @@
     go('quiz');
   }
 
+  function hasExp(q) { return !!(q.e || q.n); }
   function expBox(q, cls, title) {
-    return '<div class="explain ' + cls + '"><h4>' + title + '</h4><p>' + esc(q.e) + '</p>' +
+    // Domande senza teoria nella dispensa: niente riquadro, basta la risposta corretta.
+    if (!hasExp(q)) return '';
+    return '<div class="explain ' + cls + '"><h4>' + title + '</h4>' + (q.e ? '<p>' + esc(q.e) + '</p>' : '') +
+      (q.p && q.p.length ? '<div class="src">Dispensa: ' + (q.p.length > 1 ? 'pagine ' : 'pagina ') + q.p.join(', ') + '</div>' : '') +
       (q.n ? '<div class="note"><b>Da verificare con il docente:</b> ' + esc(q.n) + '</div>' : '') + '</div>';
   }
 
@@ -543,7 +547,7 @@
         after += expBox(q, 'ko', 'Perché la risposta giusta è ' + LETTERS[corrPos]);
       } else if (it.showExp) {
         after += expBox(q, 'ok', 'Spiegazione');
-      } else {
+      } else if (hasExp(q)) {
         after += '<button class="linkish" data-action="show-exp">Vedi la spiegazione</button>';
       }
       after += '<button class="btn btn-dark" data-action="next">' + (last ? 'Vedi i risultati' : 'Prossima Domanda') + ' ' + IC.arrow + '</button>';
