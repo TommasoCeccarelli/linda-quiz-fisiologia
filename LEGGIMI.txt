@@ -52,6 +52,9 @@ I numeri di pagina (p) sono quelli del PDF. Nota: nel PDF le pagine 246-259
 ripetono le 232-245. La cartella dispensa/ NON viene pubblicata sul sito
 (Netlify pubblica solo public/).
 Le domande senza spiegazione sono quelle il cui argomento non è nella dispensa.
+Le risposte corrette (a) NON si cambiano sulla base della teoria: se la
+dispensa sembra dire altro, la domanda riceve la nota n "da verificare con il
+docente" (scelta di Linda, 09/12/2026).
 
 QUIZ FATTI IN AULA
 In home c'è la sezione "Quiz fatto in aula" con il ripasso a quiz della

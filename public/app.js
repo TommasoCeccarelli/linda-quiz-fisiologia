@@ -512,9 +512,15 @@
     return AULA.map(function (A, k) {
       var qs = aulaQs(A);
       if (!qs.length) return '';
+      var ra = A.risposte_aula || {};
       var list = qs.map(function (q, i) {
+        // Se in aula è stata data una risposta diversa dalla banca dati, si mostrano entrambe: la chiave non si cambia.
+        var diff = ra[q.id] && ra[q.id] !== q.o[q.a];
+        var lines = diff
+          ? '<div class="line ok">Risposta della banca dati: ' + esc(q.o[q.a]) + '</div><div class="line ko">Risposta data in aula: ' + esc(ra[q.id]) + '</div>'
+          : '<div class="line ok">Risposta data in aula: ' + esc(q.o[q.a]) + '</div>';
         return '<details class="rev"><summary><span class="dot num">' + (i + 1) + '</span><span class="rq">' + esc(q.q) + '<small>' + esc(chName(q.c)) + '</small></span><span class="chev">' + IC.chev + '</span></summary><div class="rev-body">' +
-          '<div class="line ok">Risposta data in aula: ' + esc(q.o[q.a]) + '</div>' + expBox(q, 'neutral', 'Teoria') + '</div></details>';
+          lines + expBox(q, 'neutral', 'Teoria') + '</div></details>';
       }).join('');
       return '<section class="card aula-card"><span class="pill">Quiz fatto in aula</span><h2>Lezione ' + A.lezione + ' · ' + esc(A.data) + '</h2>' +
         '<p class="muted small" style="margin-bottom:16px">' + esc(A.titolo) + ': le ' + qs.length + ' domande del ripasso a quiz fatto a lezione (dispensa, pagina ' + A.pagina + '), con le risposte date in aula e la spiegazione presa dalla teoria. Le domande sono le stesse della banca dati.</p>' +
