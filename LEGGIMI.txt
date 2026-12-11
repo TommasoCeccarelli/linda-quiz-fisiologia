@@ -56,6 +56,17 @@ Le risposte corrette (a) NON si cambiano sulla base della teoria: se la
 dispensa sembra dire altro, la domanda riceve la nota n "da verificare con il
 docente" (scelta di Linda, 09/12/2026).
 
+DOMANDE AGGIUNTIVE (DA CONFERMARE)
+Le 45 "domande aggiuntive" (n. 469-513 del file DOMANDE AGGIUNTIVE, nella banca
+id 468-512) non sono ancora confermate dal docente. Per questo stanno in un
+argomento a parte: "9. Domande aggiuntive (da confermare)" (c = 8; il campo c0
+dice l'argomento in cui stavano prima).
+- Nella scelta degli argomenti c'è il pulsante "Tutti tranne le domande
+  aggiuntive" (468 domande); si possono anche scegliere solo le aggiuntive.
+- La simulazione d'esame NON usa le domande aggiuntive.
+- Se il docente le conferma: in public/questions.js rimetti c = c0 nelle
+  domande che vuoi riportare negli argomenti normali.
+
 QUIZ FATTI IN AULA
 In home c'è la sezione "Quiz fatto in aula" con il ripasso a quiz della
 lezione 18 (06/11/2025, dispensa p. 186): 14 domande con le risposte date in

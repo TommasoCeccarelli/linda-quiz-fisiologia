@@ -7,6 +7,10 @@
 
   var DATA = window.QUIZ_DATA || [];
   var CH = window.QUIZ_CHAPTERS || [];
+  // capitolo "Domande aggiuntive (da confermare)": -1 se non c'è
+  var XC = typeof window.QUIZ_EXTRA_CH === 'number' && CH[window.QUIZ_EXTRA_CH] ? window.QUIZ_EXTRA_CH : -1;
+  function noExtraChs() { return CH.map(function (_, i) { return i; }).filter(function (i) { return i !== XC; }); }
+  function isNoExtra(chs) { return XC >= 0 && chs.length === CH.length - 1 && chs.indexOf(XC) < 0; }
   var AULA = window.QUIZ_AULA || [];
   var BY_ID = {};
   DATA.forEach(function (q) { BY_ID[q.id] = q; });
@@ -490,6 +494,7 @@
     var setup = '<section class="card">' +
       '<div class="field"><div class="label"><span>1. Scegli gli argomenti</span><span class="muted small" style="font-weight:600">puoi sceglierne quanti vuoi</span></div>' +
       '<div class="ch-pick"><button class="ch-chip all' + (!su.chapters.length ? ' on' : '') + '" data-action="toggle-ch" data-v="all" aria-pressed="' + !su.chapters.length + '"><span class="tick">' + IC.check + '</span><span>Tutti gli argomenti</span><small>' + TOTAL + '</small></button>' +
+      (XC >= 0 ? '<button class="ch-chip all' + (isNoExtra(su.chapters) ? ' on' : '') + '" data-action="toggle-ch" data-v="noextra" aria-pressed="' + isNoExtra(su.chapters) + '"><span class="tick">' + IC.check + '</span><span>Tutti tranne le domande aggiuntive</span><small>' + (TOTAL - chapCounts[XC].n) + '</small></button>' : '') +
       CH.map(function (c, i) {
         var on = su.chapters.indexOf(i) >= 0;
         return '<button class="ch-chip' + (on ? ' on' : '') + '" data-action="toggle-ch" data-v="' + i + '" aria-pressed="' + on + '"><span class="tick">' + IC.check + '</span><span>' + esc(chName(i)) + '</span><small>' + chapCounts[i].n + '</small></button>';
@@ -631,9 +636,10 @@
   var EXAM_N = 60, EXAM_MIN = 50, K_EXAM = 'qfc.exam.';
   var examTick = null;
   // 60 domande distribuite fra tutti gli argomenti in proporzione a quante domande ha ciascuno
+  // (le domande aggiuntive non confermate restano fuori dalla simulazione)
   function examPick() {
-    var by = CH.map(function (_, i) { return shuffle(DATA.filter(function (q) { return q.c === i; })); });
-    var tot = DATA.length, n = Math.min(EXAM_N, tot);
+    var by = CH.map(function (_, i) { return i === XC ? [] : shuffle(DATA.filter(function (q) { return q.c === i; })); });
+    var tot = by.reduce(function (a, l) { return a + l.length; }, 0), n = Math.min(EXAM_N, tot);
     var share = by.map(function (l, i) { var x = n * l.length / tot; return { i: i, k: Math.min(l.length, Math.max(l.length ? 1 : 0, Math.floor(x))), r: x - Math.floor(x) }; });
     var used = share.reduce(function (a, b) { return a + b.k; }, 0);
     share.slice().sort(function (a, b) { return b.r - a.r; }).forEach(function (x) {
@@ -704,7 +710,7 @@
     else if (e) btn = '<button class="btn btn-primary" data-action="exam-resume">Tempo scaduto: vedi il risultato</button>';
     else btn = '<button class="btn btn-primary" data-action="exam-start">' + IC.play + 'Inizia la simulazione</button>';
     return '<section class="card exam-card"><span class="pill">Simulazione esame</span><h2>' + EXAM_N + ' domande in ' + EXAM_MIN + ' minuti</h2>' +
-      '<p class="muted small" style="margin-bottom:16px">Domande prese da tutti gli argomenti, in proporzione a quante ne ha ciascuno. Nessun aiuto durante la prova: puoi spostarti tra le domande e cambiare risposta, e vedi il risultato solo alla consegna. Allo scadere del tempo la prova si consegna da sola.</p>' +
+      '<p class="muted small" style="margin-bottom:16px">Domande prese da tutti gli argomenti, in proporzione a quante ne ha ciascuno' + (XC >= 0 ? ' (escluse le domande aggiuntive da confermare)' : '') + '. Nessun aiuto durante la prova: puoi spostarti tra le domande e cambiare risposta, e vedi il risultato solo alla consegna. Allo scadere del tempo la prova si consegna da sola.</p>' +
       btn + (past.length ? '<p class="muted small" style="margin:16px 0 6px;font-weight:700">Ultime simulazioni</p>' + hist : '') + '</section>';
   }
   function vExam() {
@@ -835,7 +841,7 @@
   function setupLabel() {
     var su = S.setup;
     var chs = su.chapters.slice().sort(function (a, b) { return a - b; });
-    var base = !chs.length ? 'Tutti gli argomenti' : chs.length === 1 ? chName(chs[0]) : 'Argomenti ' + chs.map(function (i) { return i + 1; }).join(', ');
+    var base = !chs.length ? 'Tutti gli argomenti' : isNoExtra(chs) ? 'Tutti tranne le aggiuntive' : chs.length === 1 ? chName(chs[0]) : 'Argomenti ' + chs.map(function (i) { return i + 1; }).join(', ');
     return base + (su.mode === 'new' ? ' · mai viste' : su.mode === 'err' ? ' · i miei errori' : '');
   }
 
@@ -846,7 +852,7 @@
       go(S.profile ? 'home' : 'profiles');
     },
     'exam-start': function () {
-      modal({ title: 'Iniziare la simulazione?', text: EXAM_N + ' domande da tutti gli argomenti, ' + EXAM_MIN + ' minuti di tempo. Il timer parte subito e continua anche se chiudi la pagina.', ok: 'Inizia', cb: startExam });
+      modal({ title: 'Iniziare la simulazione?', text: EXAM_N + ' domande da tutti gli argomenti' + (XC >= 0 ? ' (senza le aggiuntive)' : '') + ', ' + EXAM_MIN + ' minuti di tempo. Il timer parte subito e continua anche se chiudi la pagina.', ok: 'Inizia', cb: startExam });
     },
     'exam-resume': function () { var e = loadExam(); if (!e) return render(); S.exam = e; openExam(); },
     'ex-answer': function (el) { var E = S.exam; if (!E) return; E.items[E.idx].sel = +el.getAttribute('data-pos'); saveExam(); render(); },
@@ -873,6 +879,7 @@
     'toggle-ch': function (el) {
       var v = el.getAttribute('data-v'), chs = S.setup.chapters;
       if (v === 'all') chs = [];
+      else if (v === 'noextra') chs = noExtraChs();
       else {
         v = +v;
         chs = chs.indexOf(v) >= 0 ? chs.filter(function (i) { return i !== v; }) : chs.concat([v]);
