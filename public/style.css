@@ -248,12 +248,6 @@ table.sess td.num,table.sess th.num{text-align:right;font-variant-numeric:tabula
 /* simulazione esame */
 .exam-card{border:1.5px solid #99f6e4;background:linear-gradient(180deg,#f0fdfa,#fff 60%)}
 .exam-card h2{margin:10px 0 6px}
-.aula-card{border:1.5px solid #fde68a;background:linear-gradient(180deg,#fffbeb,#fff 60%)}
-.aula-card h2{margin:10px 0 6px}
-.aula-card .pill{background:#fef3c7;color:#92400e;border-color:#fcd34d}
-.aula-list{margin-top:16px}
-.aula-list>summary{cursor:pointer;font-weight:700;color:var(--teal-d);text-decoration:underline;text-underline-offset:3px;font-size:15px;margin-bottom:12px;list-style:none}
-.aula-list>summary::-webkit-details-marker{display:none}
 .rev summary .dot.num{background:#b45309;font-size:13px;font-weight:800}
 .ex-hist{border-top:1px solid var(--line)}
 .ex-row{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}

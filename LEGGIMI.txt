@@ -70,10 +70,8 @@ dice l'argomento in cui stavano prima).
   Documentazione completa e script usati: docs/2026-12-11_domande-aggiuntive.md
   e docs/script/ (anche docs/ NON viene pubblicata sul sito).
 
-QUIZ FATTI IN AULA
-In home c'è la sezione "Quiz fatto in aula" con il ripasso a quiz della
-lezione 18 (06/11/2025, dispensa p. 186): 14 domande con le risposte date in
-aula e la teoria. Si può rifare in ordine o leggere domande e risposte.
-È definito in public/questions.js (window.QUIZ_AULA): per aggiungere un altro
-quiz in aula basta aggiungere un oggetto con lezione, data, pagina, titolo e la
-lista degli id delle domande (le domande devono esistere nella banca dati).
+SEZIONE "QUIZ FATTO IN AULA" (TOLTA L'11/12/2026)
+La sezione con il ripasso a quiz della lezione 18 (dispensa p. 186) è stata
+tolta su richiesta di Linda: sono quiz dell'anno scorso e le 14 domande sono
+già tutte nella banca, nell'argomento 6. Dettagli e come rimetterla:
+docs/2026-12-11_tolta-sezione-quiz-in-aula.md

@@ -11,7 +11,6 @@
   var XC = typeof window.QUIZ_EXTRA_CH === 'number' && CH[window.QUIZ_EXTRA_CH] ? window.QUIZ_EXTRA_CH : -1;
   function noExtraChs() { return CH.map(function (_, i) { return i; }).filter(function (i) { return i !== XC; }); }
   function isNoExtra(chs) { return XC >= 0 && chs.length === CH.length - 1 && chs.indexOf(XC) < 0; }
-  var AULA = window.QUIZ_AULA || [];
   var BY_ID = {};
   DATA.forEach(function (q) { BY_ID[q.id] = q; });
   var LETTERS = 'ABCDEFGH';
@@ -507,31 +506,7 @@
       '<button class="switch" role="switch" aria-checked="' + su.feedback + '" aria-label="Feedback immediato" data-action="toggle-feedback"></button></div>' +
       '<button class="btn btn-primary" data-action="start"' + (n ? '' : ' disabled') + '>' + IC.play + (n ? 'Inizia Quiz (' + n + ' Domande Casuali)' : 'Nessuna domanda disponibile con questi filtri') + '</button>' +
       '</section>';
-    return strip + vExamCard() + vAulaCard() + hero + setup;
-  }
-
-  /* ----- quiz fatti in aula (dalla dispensa) ----- */
-  function aulaQs(A) { return A.ids.map(function (id) { return BY_ID[id]; }).filter(Boolean); }
-  function vAulaCard() {
-    if (!AULA.length) return '';
-    return AULA.map(function (A, k) {
-      var qs = aulaQs(A);
-      if (!qs.length) return '';
-      var ra = A.risposte_aula || {};
-      var list = qs.map(function (q, i) {
-        // Se in aula è stata data una risposta diversa dalla banca dati, si mostrano entrambe: la chiave non si cambia.
-        var diff = ra[q.id] && ra[q.id] !== q.o[q.a];
-        var lines = diff
-          ? '<div class="line ok">Risposta della banca dati: ' + esc(q.o[q.a]) + '</div><div class="line ko">Risposta data in aula: ' + esc(ra[q.id]) + '</div>'
-          : '<div class="line ok">Risposta data in aula: ' + esc(q.o[q.a]) + '</div>';
-        return '<details class="rev"><summary><span class="dot num">' + (i + 1) + '</span><span class="rq">' + esc(q.q) + '<small>' + esc(chName(q.c)) + '</small></span><span class="chev">' + IC.chev + '</span></summary><div class="rev-body">' +
-          lines + expBox(q, 'neutral', 'Teoria') + '</div></details>';
-      }).join('');
-      return '<section class="card aula-card"><span class="pill">Quiz fatto in aula</span><h2>Lezione ' + A.lezione + ' · ' + esc(A.data) + '</h2>' +
-        '<p class="muted small" style="margin-bottom:16px">' + esc(A.titolo) + ': le ' + qs.length + ' domande del ripasso a quiz fatto a lezione (dispensa, pagina ' + A.pagina + '), con le risposte date in aula e la spiegazione presa dalla teoria. Le domande sono le stesse della banca dati.</p>' +
-        '<button class="btn btn-primary" data-action="aula-start" data-v="' + k + '">' + IC.play + 'Rifai il quiz (' + qs.length + ' domande, in ordine)</button>' +
-        '<details class="aula-list"><summary>Vedi domande, risposte e teoria</summary>' + list + '</details></section>';
-    }).join('');
+    return strip + vExamCard() + hero + setup;
   }
 
   /* ----- quiz ----- */
@@ -893,10 +868,6 @@
       var su = S.setup, qs = shuffle(pool(su.chapters, su.mode));
       if (su.count !== 'all') qs = qs.slice(0, su.count);
       if (qs.length) startQuiz(qs, { feedback: su.feedback, label: setupLabel() });
-    },
-    'aula-start': function (el) {
-      var A = AULA[+el.getAttribute('data-v')], qs = A ? aulaQs(A) : [];
-      if (qs.length) startQuiz(qs, { feedback: true, keepOrder: true, label: 'Quiz in aula · Lezione ' + A.lezione });
     },
     answer: function (el) { answer(+el.getAttribute('data-pos')); },
     'show-exp': function () { S.quiz.items[S.quiz.idx].showExp = true; render(); },
