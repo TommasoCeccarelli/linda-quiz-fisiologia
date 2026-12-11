@@ -66,6 +66,9 @@ dice l'argomento in cui stavano prima).
 - La simulazione d'esame NON usa le domande aggiuntive.
 - Se il docente le conferma: in public/questions.js rimetti c = c0 nelle
   domande che vuoi riportare negli argomenti normali.
+- Il PDF originale è in dispensa/DOMANDE AGGIUNTIVE FISIOLOGIA.pdf.
+  Documentazione completa e script usati: docs/2026-12-11_domande-aggiuntive.md
+  e docs/script/ (anche docs/ NON viene pubblicata sul sito).
 
 QUIZ FATTI IN AULA
 In home c'è la sezione "Quiz fatto in aula" con il ripasso a quiz della
