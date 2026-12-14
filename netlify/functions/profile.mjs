@@ -8,6 +8,9 @@ const MAX_BYTES = 1_500_000;
 const MAX_FAILS = 5;
 const LOCK_MS = 15 * 60 * 1000;
 
+// L'unico account che può aprire la dashboard (si può cambiare con la variabile d'ambiente QUIZ_ADMIN_EMAIL).
+const ADMIN_EMAIL = String(process.env.QUIZ_ADMIN_EMAIL || "tommaso.ceccarelli200@gmail.com").trim().toLowerCase();
+
 const normEmail = (e) => String(e || "").trim().toLowerCase();
 const validEmail = (e) => e.length <= 120 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const validPin = (p) => /^\d{4}$/.test(String(p || ""));
@@ -24,8 +27,54 @@ function validProfile(p) {
 }
 function clean(p) {
   const c = { ...p };
-  delete c.pin; delete c.dirty;
+  delete c.pin; delete c.dirty; delete c.admin;
   return c;
+}
+
+/* ---------- dashboard admin ----------
+   Riassume tutti i profili in righe compatte. Non restituisce mai salt, pinHash o il profilo intero.
+   records: [{ key, rec, size }] come letti dallo store; valid: id delle domande oggi nella banca. */
+const EXAM_PEN = 0.6;
+export function examVote(s) {
+  // voto in trentesimi: +1 giusta, 0 non data, -0,6 sbagliata, riportato su 30; minimo 0
+  const tot = s.tot || 0;
+  if (!tot) return 0;
+  const pts = (s.c || 0) - EXAM_PEN * (s.w || 0);
+  return Math.max(0, Math.round((pts / tot) * 30 * 10) / 10);
+}
+export function adminStats(records, valid, now = Date.now()) {
+  const ok = new Set((Array.isArray(valid) ? valid : []).map(Number));
+  const useAll = ok.size === 0;
+  const users = [], perQ = {}, perDay = {};
+  let deleted = 0, bytes = 0;
+  for (const { key, rec, size } of records) {
+    bytes += size || 0;
+    if (!rec || rec.deleted || !rec.profile) { deleted++; continue; }
+    const p = rec.profile, q = p.q || {};
+    let answers = 0, c = 0, w = 0, seen = 0, lastQ = 0;
+    for (const [id, s] of Object.entries(q)) {
+      if (!s || !(s.s > 0)) continue;
+      lastQ = Math.max(lastQ, s.t || 0);
+      if (!useAll && !ok.has(Number(id))) continue;
+      answers += s.s; c += s.c || 0; w += s.w || 0; seen++;
+      const a = perQ[id] || (perQ[id] = [0, 0, 0, 0]); // [persone, risposte, giuste, sbagliate]
+      a[0]++; a[1] += s.s; a[2] += s.c || 0; a[3] += s.w || 0;
+    }
+    const sessions = Array.isArray(p.sessions) ? p.sessions : [];
+    const exams = sessions.filter((s) => s && s.exam).map((s) => ({ t: s.t, c: s.c || 0, w: s.w || 0, tot: s.tot || 0, v: examVote(s) }));
+    const days = p.days && typeof p.days === "object" ? p.days : {};
+    for (const [d, n] of Object.entries(days)) {
+      const x = perDay[d] || (perDay[d] = { users: 0, answers: 0 });
+      x.users++; x.answers += Number(n) || 0;
+    }
+    const last = Math.max(p.saved || 0, lastQ, ...sessions.map((s) => (s && s.t) || 0));
+    users.push({
+      email: p.email || key.replace(/^u:/, ""), name: p.name || "", created: p.created || 0, last,
+      days: Object.keys(days).length, answers, c, w, seen, sessions: sessions.length, exams,
+      rev: p.rev || 0, size: size || 0, fails: rec.fails || 0, locked: !!(rec.lockUntil && rec.lockUntil > now)
+    });
+  }
+  return { generated: now, total: users.length, deleted, bytes, bank: useAll ? null : ok.size, users, perQ, perDay };
 }
 
 // controlla il PIN e aggiorna il contatore dei tentativi; restituisce una Response in caso di errore
@@ -79,7 +128,20 @@ export default async (req) => {
   const bad = await checkPin(store, key, live, body.pin);
   if (bad) return bad;
 
-  if (action === "login") return json({ profile: live.profile });
+  const isAdmin = email === ADMIN_EMAIL;
+  if (action === "login") return json(isAdmin ? { profile: live.profile, admin: true } : { profile: live.profile });
+
+  if (action === "admin") {
+    if (!isAdmin) return json({ error: "non_autorizzato" }, 403);
+    const { blobs } = await store.list();
+    const records = await Promise.all(blobs.map(async (b) => {
+      const text = await store.get(b.key, { type: "text" });
+      let rec = null;
+      try { rec = JSON.parse(text); } catch {}
+      return { key: b.key, rec, size: text ? Buffer.byteLength(text) : 0 };
+    }));
+    return json(adminStats(records, body.valid));
+  }
 
   if (action === "save") {
     const p = body.profile;

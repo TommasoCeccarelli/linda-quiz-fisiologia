@@ -262,3 +262,56 @@ table.sess td.num,table.sess th.num{text-align:right;font-variant-numeric:tabula
 .ex-n.flag{background:#fffbeb;border-color:#f59e0b;color:#92400e}
 .ex-n.cur{outline:3px solid var(--navy);outline-offset:1px}
 .exam-card .pill{background:#ccfbf1;color:#115e59;border-color:#5eead4}
+
+/* simulazione: voto in trentesimi (regole dell'esame del 21/12/2026) */
+.ex-rules{display:flex;flex-wrap:wrap;gap:6px 8px;margin:0 0 16px}
+.ex-rules span{background:#fff;border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:13px;color:var(--muted);font-weight:600}
+.ex-rules b{color:var(--ink)}
+.ex-row b.pass,.adm-table b.pass{color:var(--ok)}
+.ex-row b.fail,.adm-table b.fail{color:var(--ko)}
+.ex-row .muted{margin-left:auto}
+.score .ring.pass{background:conic-gradient(var(--ok) calc(var(--p)*1%),#e2e8f0 0)}
+.score .ring.fail{background:conic-gradient(var(--ko) calc(var(--p)*1%),#e2e8f0 0)}
+.score .ring div small{font-size:16px;color:var(--muted);font-weight:700;margin-left:2px}
+.score-calc{margin-top:10px;font-size:14px;color:var(--muted)}
+.score-calc b{color:var(--ink)}
+
+/* dashboard admin */
+body.wide .wrap{max-width:1180px}
+.adm-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.adm-head h1{font-size:28px;font-weight:800;letter-spacing:-.02em;margin-top:8px}
+.adm-kpi .tile small{display:block;font-size:12.5px;color:var(--muted);margin-top:4px}
+.adm-kpi .tile.teal b{color:var(--teal-d)}
+.adm-kpi .tile.ok b{color:var(--ok)}
+.adm-h3{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:18px 0 6px}
+.bars{display:flex;align-items:flex-end;gap:4px;height:150px;padding-top:18px;border-bottom:1px solid var(--line)}
+.bar-col{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;position:relative}
+.bar-col i{display:block;width:100%;max-width:34px;border-radius:5px 5px 0 0;background:#334155}
+.bars.teal .bar-col i{background:var(--teal)}
+.bars.amber .bar-col i{background:#f59e0b}
+.bar-col .bv{font-size:10.5px;font-weight:700;color:var(--muted);white-space:nowrap;margin-bottom:2px}
+.bar-col .bl{position:absolute;bottom:-18px;font-size:10.5px;color:var(--muted)}
+.bars + .adm-h3{margin-top:28px}
+.adm-tools{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.adm-tools h2{margin:0}
+.adm-tools .input{max-width:280px;padding:9px 12px}
+.adm-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.adm-table{min-width:880px}
+.adm-table th button{font:inherit;text-transform:inherit;letter-spacing:inherit;color:inherit;font-weight:700;white-space:nowrap}
+.adm-table th button:hover{color:var(--ink)}
+.adm-table td small{display:block;font-size:12px;color:var(--muted);font-weight:500}
+.adm-table td.num small{display:inline;margin-left:6px}
+.adm-table td.ok{color:var(--ok);font-weight:700}
+.adm-table td.ko{color:var(--ko);font-weight:700}
+.adm-table tr.idle td{color:#94a3b8}
+.adm-table .seen{display:inline-block;width:46px;height:6px;border-radius:3px;background:#e2e8f0;margin-right:8px;vertical-align:middle;overflow:hidden}
+.adm-table .seen i{display:block;height:100%;background:var(--teal)}
+.count-pill.warn{background:var(--amber-bg);color:var(--amber);border-color:var(--amber-line)}
+.rev summary .dot.pctdot{font-size:11px;font-weight:800;width:auto;min-width:40px;padding:0 6px;border-radius:999px}
+.adm-head .pill{background:#ccfbf1;color:#115e59;border-color:#5eead4}
+.adm-table th:first-child,.adm-table td:first-child{position:sticky;left:0;background:#fff;z-index:1;box-shadow:1px 0 0 var(--line)}
+@media (max-width:600px){
+  .adm-table td:first-child{max-width:150px;overflow:hidden;text-overflow:ellipsis}
+  .adm-table td:first-child small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .adm-tools .input{max-width:none}
+}

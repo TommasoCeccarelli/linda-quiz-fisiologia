@@ -56,19 +56,35 @@ Le risposte corrette (a) NON si cambiano sulla base della teoria: se la
 dispensa sembra dire altro, la domanda riceve la nota n "da verificare con il
 docente" (scelta di Linda, 09/12/2026).
 
-DOMANDE AGGIUNTIVE (DA CONFERMARE)
-Le 45 "domande aggiuntive" (n. 469-513 del file DOMANDE AGGIUNTIVE, nella banca
-id 468-512) non sono ancora confermate dal docente. Per questo stanno in un
-argomento a parte: "9. Domande aggiuntive (da confermare)" (c = 8; il campo c0
-dice l'argomento in cui stavano prima).
-- Nella scelta degli argomenti c'è il pulsante "Tutti tranne le domande
-  aggiuntive" (468 domande); si possono anche scegliere solo le aggiuntive.
-- La simulazione d'esame NON usa le domande aggiuntive.
-- Se il docente le conferma: in public/questions.js rimetti c = c0 nelle
-  domande che vuoi riportare negli argomenti normali.
-- Il PDF originale è in dispensa/DOMANDE AGGIUNTIVE FISIOLOGIA.pdf.
-  Documentazione completa e script usati: docs/2026-12-11_domande-aggiuntive.md
-  e docs/script/ (anche docs/ NON viene pubblicata sul sito).
+SIMULAZIONE D'ESAME (REGOLE DELL'ESAME DEL 21/12/2026)
+Dall'email della prof. Guidi: 50 domande a scelta multipla dalla banca dati,
+nessuna domanda nuova, 40 minuti, risposta giusta +1, non data 0,
+sbagliata -0,6, voto in trentesimi.
+- La simulazione usa 50 domande in 40 minuti (EXAM_N, EXAM_MIN in app.js).
+- Voto = (giuste - 0,6 x sbagliate) / 50 x 30, arrotondato a un decimale,
+  minimo 0/30. "Superato" da 18/30 (EXAM_PASS).
+- Durante la prova si può togliere una risposta (ricliccandola o con
+  "Lascia in bianco"), perché con la penalità lasciare vuoto è una scelta.
+- Le simulazioni vecchie (60 domande, senza penalità) vengono mostrate con il
+  voto ricalcolato con le regole nuove, in proporzione alle loro domande.
+
+DOMANDE AGGIUNTIVE: TOLTE IL 14/12/2026
+Le 45 "domande aggiuntive" (id 468-512, dal PDF DOMANDE AGGIUNTIVE) non erano
+confermate dal docente e all'esame non ci saranno: sono state tolte dalla banca,
+che ora ha 468 domande in 8 argomenti. Il PDF resta in dispensa/; lo script
+usato è docs/script/rimuovi_domande_aggiuntive.py. Per rimetterle: recupera
+public/questions.js dal commit precedente (git). I progressi già salvati su
+quelle domande restano nei profili ma non vengono più contati.
+Dettagli: docs/2026-12-14_esame-e-dashboard.md
+
+DASHBOARD (SOLO PER TOMMASO)
+Chi entra con l'email tommaso.ceccarelli200@gmail.com (variabile d'ambiente
+QUIZ_ADMIN_EMAIL per cambiarla) vede il bottone "Dashboard" nella home.
+La funzione /api/profile (azione "admin") controlla email + PIN e restituisce
+un riassunto di tutti i profili, senza PIN né hash. La dashboard mostra la
+tabella delle persone (ordinabile, con ricerca e CSV), utenti attivi e risposte
+per giorno, imbuto di utilizzo, domande più sbagliate, risultati per argomento
+e dati tecnici. Si aggiorna ogni 2 minuti solo mentre è aperta.
 
 SEZIONE "QUIZ FATTO IN AULA" (TOLTA L'11/12/2026)
 La sezione con il ripasso a quiz della lezione 18 (dispensa p. 186) è stata

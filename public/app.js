@@ -185,6 +185,7 @@
         return;
       }
       if (o.status !== 200 || !o.profile) return;
+      setAdmin(!!o.admin);
       var r = o.profile;
       if (r.id === id && (r.rev || 0) === (S.profile.rev || 0)) { if (S.profile.dirty) return push(); return; }
       var next = (r.id === id && !S.profile.dirty && (r.rev || 0) > (S.profile.rev || 0)) ? r : mergeProfiles(S.profile, r);
@@ -203,6 +204,7 @@
     return api('login', email, pin).then(function (o) {
       if (o.status === 404) return { notFound: true };
       if (o.status !== 200 || !o.profile) return { error: pinMsg(o) };
+      S.admin = !!o.admin;
       var r = o.profile, p;
       if (local) { p = (local.id === r.id && !local.dirty && (r.rev || 0) >= (local.rev || 0)) ? r : mergeProfiles(local, r); p.dirty = p !== r; }
       else { p = r; p.dirty = false; }
@@ -227,6 +229,14 @@
       adoptProfile(p, fromLocal && fromLocal.id);
       return { profile: p };
     }, function () { return { error: 'Serve la connessione a internet per creare il profilo.' }; });
+  }
+
+  // dashboard admin: il server dice "admin: true" solo all'account autorizzato (vedi netlify/functions/profile.mjs)
+  function setAdmin(v) {
+    if (S.admin === v) return;
+    S.admin = v;
+    if (!v && S.view === 'admin') go('home');
+    else if (S.view === 'home' || S.view === 'profile') render();
   }
 
   /* ---------- helpers ---------- */
@@ -330,7 +340,8 @@
     setup: { chapter: 'all', count: 50, mode: 'all', feedback: true },
     quiz: null, results: null,
     errTab: 'todo', errChapter: 'all', resTab: 'wrong',
-    pending: {}, formErr: ''
+    pending: {}, formErr: '',
+    admin: false, adm: null, admBusy: false, admQ: '', admSort: { k: 'answers', dir: -1 }
   };
   if (index.current) {
     S.profile = loadProfile(index.current);
@@ -393,9 +404,14 @@
       case 'results': html = vResults(); break;
       case 'profile': html = vProfile(); break;
       case 'errors': html = vErrors(); break;
+      case 'admin': html = S.admin ? vAdmin() : vHome(); break;
       default: html = vHome();
     }
+    if (S.view !== 'admin') stopAdminTimer();
+    document.body.classList.toggle('wide', S.view === 'admin' && !!S.admin);
+    var ae = document.activeElement, keepQ = ae && ae.id === 'adm-q';
     $app.innerHTML = html;
+    if (keepQ) { var qi = document.getElementById('adm-q'); if (qi) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); } }
     renderTopbar();
     $foot.textContent = 'Quiz Fisiologia Cellulare • ' + TOTAL + ' Quesiti • Mescolamento casuale Fisher-Yates di domande e opzioni';
   }
@@ -417,7 +433,7 @@
     var list = index.ids.map(function (id) {
       var p = loadProfile(id); if (!p) return '';
       var seen = 0, ans = 0;
-      Object.keys(p.q).forEach(function (k) { if (p.q[k].s > 0) { seen++; ans += p.q[k].s; } });
+      Object.keys(p.q).forEach(function (k) { if (BY_ID[k] && p.q[k].s > 0) { seen++; ans += p.q[k].s; } }); // solo domande ancora nella banca
       var sub = p.email ? esc(p.email) : 'Solo su questo dispositivo · da collegare a un\'email';
       return '<button class="who" data-action="pick-profile" data-id="' + esc(id) + '"><span class="avatar lg" style="width:44px;height:44px;font-size:18px">' + esc(initial(p.name)) + '</span><span class="w-main"><b>' + esc(p.name) + '</b><span>' + sub + ' · ' + seen + '/' + TOTAL + ' domande viste</span></span>' + IC.arrow + '</button>';
     }).join('');
@@ -471,7 +487,8 @@
       (t.answers ? t.answers + ' risposte · ' + pct(t.correct, t.answers) + '% esatte · ' + t.seen + '/' + TOTAL + ' domande viste' : 'Nessuna domanda fatta finora: inizia il primo quiz.') +
       '</div></div><div class="strip-actions">' +
       '<button class="btn btn-sm ' + (t.errs ? 'btn-danger' : 'btn-ghost') + '" data-action="errors">I miei errori (' + t.errs + ')</button>' +
-      '<button class="btn btn-sm btn-ghost" data-action="profile">Profilo e statistiche</button></div></section>' +
+      '<button class="btn btn-sm btn-ghost" data-action="profile">Profilo e statistiche</button>' +
+      (S.admin ? '<button class="btn btn-sm btn-dark" data-action="admin">Dashboard</button>' : '') + '</div></section>' +
       (S.profile.email ? '' : '<section class="card notice"><b>Questo profilo è salvato solo su questo dispositivo.</b><p class="muted small">Collegalo a un\'email con un PIN per ritrovare i progressi anche sugli altri dispositivi.</p><button class="btn btn-teal btn-sm" data-action="link">Salva online</button></section>');
 
     var hero = '<section class="hero"><span class="pill">Database Ufficiale Completo</span><h1>Allenamento Prova Intermedia</h1>' +
@@ -608,10 +625,18 @@
   }
 
   /* ----- simulazione esame ----- */
-  var EXAM_N = 60, EXAM_MIN = 50, K_EXAM = 'qfc.exam.';
+  // Regole dell'esame del 21/12/2026 (email della prof. Guidi): 50 domande dalla banca dati, 40 minuti,
+  // +1 risposta giusta, 0 non data, -0,6 sbagliata, voto in trentesimi. Sufficienza: 18/30.
+  var EXAM_N = 50, EXAM_MIN = 40, EXAM_PEN = 0.6, EXAM_PASS = 18, K_EXAM = 'qfc.exam.';
   var examTick = null;
-  // 60 domande distribuite fra tutti gli argomenti in proporzione a quante domande ha ciascuno
-  // (le domande aggiuntive non confermate restano fuori dalla simulazione)
+  // punteggio e voto di una simulazione (vale anche per le simulazioni vecchie da 60 domande: il voto è in proporzione)
+  function examScore(c, w, tot) {
+    var pts = c - EXAM_PEN * w;
+    var vote = tot ? Math.max(0, Math.round(pts / tot * 30 * 10) / 10) : 0;
+    return { pts: Math.round(pts * 10) / 10, vote: vote, pass: vote >= EXAM_PASS };
+  }
+  function fmtNum(x) { return String(x).replace('.', ','); }
+  // domande distribuite fra tutti gli argomenti in proporzione a quante domande ha ciascuno
   function examPick() {
     var by = CH.map(function (_, i) { return i === XC ? [] : shuffle(DATA.filter(function (q) { return q.c === i; })); });
     var tot = by.reduce(function (a, l) { return a + l.length; }, 0), n = Math.min(EXAM_N, tot);
@@ -639,7 +664,7 @@
   function fmtClock(sec) { var m = Math.floor(sec / 60), s2 = sec % 60; return m + ':' + ('0' + s2).slice(-2); }
   function startExam() {
     var qs = examPick(), now = Date.now();
-    S.exam = { start: now, deadline: now + EXAM_MIN * 60000, idx: 0, items: qs.map(function (q) { return { id: q.id, order: buildOrder(q), sel: null, flag: false }; }) };
+    S.exam = { start: now, deadline: now + EXAM_MIN * 60000, min: EXAM_MIN, idx: 0, items: qs.map(function (q) { return { id: q.id, order: buildOrder(q), sel: null, flag: false }; }) };
     saveExam(); openExam();
   }
   function openExam() {
@@ -663,12 +688,13 @@
       if (done) { if (record(q, it.order[it.sel])) c++; else w++; }
       items.push({ q: q, order: it.order, sel: it.sel, done: done });
     });
-    var sec = Math.min((Date.now() - E.start) / 1000, EXAM_MIN * 60);
-    var n = c + w;
-    S.profile.sessions.unshift({ t: Date.now(), label: 'Simulazione esame', exam: 1, n: n, tot: items.length, c: c, w: w, sec: Math.round(sec), fb: false });
+    var mins = E.min || EXAM_MIN;
+    var sec = Math.min((Date.now() - E.start) / 1000, mins * 60);
+    var n = c + w, sc = examScore(c, w, items.length);
+    S.profile.sessions.unshift({ t: Date.now(), label: 'Simulazione esame', exam: 1, n: n, tot: items.length, c: c, w: w, pts: sc.pts, v: sc.vote, sec: Math.round(sec), fb: false });
     S.profile.sessions = S.profile.sessions.slice(0, 200);
     saveProfile();
-    S.results = { items: items, c: c, w: w, n: n, tot: items.length, sec: sec, label: 'Simulazione esame · ' + items.length + ' domande in ' + EXAM_MIN + ' minuti', exam: true, timeUp: !!timeUp };
+    S.results = { items: items, c: c, w: w, n: n, tot: items.length, sec: sec, label: 'Simulazione esame · ' + items.length + ' domande in ' + mins + ' minuti', exam: true, score: sc, timeUp: !!timeUp };
     S.resTab = 'wrong';
     S.exam = null; clearExam();
     go('results');
@@ -678,14 +704,16 @@
     var e = loadExam();
     var past = S.profile.sessions.filter(function (x) { return x.exam; }).slice(0, 3);
     var hist = past.length ? '<div class="ex-hist">' + past.map(function (x) {
-      return '<div class="ex-row"><span>' + fmtDateTime(x.t) + '</span><b>' + x.c + '/' + x.tot + ' esatte (' + pct(x.c, x.tot) + '%)</b></div>';
+      var sc = examScore(x.c, x.w || 0, x.tot);
+      return '<div class="ex-row"><span>' + fmtDateTime(x.t) + '</span><b class="' + (sc.pass ? 'pass' : 'fail') + '">' + fmtNum(sc.vote) + '/30</b><span class="muted small">' + x.c + ' esatte · ' + (x.w || 0) + ' errate' + (x.tot !== EXAM_N ? ' · su ' + x.tot : '') + '</span></div>';
     }).join('') + '</div>' : '';
     var btn;
     if (e && examLeft(e) > 0) btn = '<button class="btn btn-primary" data-action="exam-resume">' + IC.play + 'Riprendi la simulazione (' + fmtClock(examLeft(e)) + ' rimasti)</button>';
     else if (e) btn = '<button class="btn btn-primary" data-action="exam-resume">Tempo scaduto: vedi il risultato</button>';
     else btn = '<button class="btn btn-primary" data-action="exam-start">' + IC.play + 'Inizia la simulazione</button>';
     return '<section class="card exam-card"><span class="pill">Simulazione esame</span><h2>' + EXAM_N + ' domande in ' + EXAM_MIN + ' minuti</h2>' +
-      '<p class="muted small" style="margin-bottom:16px">Domande prese da tutti gli argomenti, in proporzione a quante ne ha ciascuno' + (XC >= 0 ? ' (escluse le domande aggiuntive da confermare)' : '') + '. Nessun aiuto durante la prova: puoi spostarti tra le domande e cambiare risposta, e vedi il risultato solo alla consegna. Allo scadere del tempo la prova si consegna da sola.</p>' +
+      '<p class="muted small" style="margin-bottom:10px">Come l\'esame del 21 dicembre: domande prese dalla banca dati, da tutti gli argomenti in proporzione a quante ne ha ciascuno' + (XC >= 0 ? ' (escluse le domande aggiuntive da confermare)' : '') + '. Nessun aiuto durante la prova: puoi spostarti tra le domande e cambiare risposta, e vedi il risultato solo alla consegna. Allo scadere del tempo la prova si consegna da sola.</p>' +
+      '<div class="ex-rules"><span><b>+1</b> risposta giusta</span><span><b>0</b> non data</span><span><b>−0,6</b> sbagliata</span><span>voto in <b>trentesimi</b> · sufficienza <b>18/30</b></span></div>' +
       btn + (past.length ? '<p class="muted small" style="margin:16px 0 6px;font-weight:700">Ultime simulazioni</p>' + hist : '') + '</section>';
   }
   function vExam() {
@@ -699,6 +727,7 @@
     }).join('');
     var nav = '<div class="ex-nav"><button class="btn btn-ghost" data-action="ex-prev"' + (E.idx ? '' : ' disabled') + '>' + IC.back + ' Precedente</button>' +
       '<button class="btn btn-ghost' + (it.flag ? ' on' : '') + '" data-action="ex-flag">' + (it.flag ? 'Segnata ✓' : 'Segna per dopo') + '</button>' +
+      (it.sel !== null ? '<button class="btn btn-ghost" data-action="ex-clear">Lascia in bianco</button>' : '') +
       (last ? '<button class="btn btn-dark" data-action="ex-submit">Consegna</button>' : '<button class="btn btn-dark" data-action="ex-next">Successiva ' + IC.arrow + '</button>') + '</div>';
     var grid = '<section class="card"><h2 style="font-size:17px">Vai alla domanda</h2><div class="ex-grid">' + E.items.map(function (x, i) {
       return '<button class="ex-n' + (x.sel !== null ? ' done' : '') + (x.flag ? ' flag' : '') + (i === E.idx ? ' cur' : '') + '" data-action="ex-go" data-i="' + i + '" aria-label="Domanda ' + (i + 1) + '">' + (i + 1) + '</button>';
@@ -720,11 +749,16 @@
   }
   function vResults() {
     var R = S.results, p = R.exam ? pct(R.c, R.tot) : pct(R.c, R.n);
-    var msg = p >= 90 ? 'Ottimo lavoro!' : p >= 75 ? 'Molto bene, ci sei quasi.' : p >= 60 ? 'Buona base: ripassa gli errori.' : 'Da ripassare: guarda le spiegazioni qui sotto.';
+    var sc = R.exam ? (R.score || examScore(R.c, R.w, R.tot)) : null;
+    var msg = sc ? (sc.pass ? (sc.vote >= 27 ? 'Superato alla grande!' : 'Superato!') : 'Non ancora sufficiente: ripassa gli errori.')
+      : p >= 90 ? 'Ottimo lavoro!' : p >= 75 ? 'Molto bene, ci sei quasi.' : p >= 60 ? 'Buona base: ripassa gli errori.' : 'Da ripassare: guarda le spiegazioni qui sotto.';
     var wrong = R.items.filter(function (it) { return it.done && it.order[it.sel] !== it.q.a; });
     var skipped = R.items.filter(function (it) { return !it.done; });
     var list = S.resTab === 'wrong' ? wrong : S.resTab === 'skip' ? skipped : R.exam ? R.items : R.items.filter(function (it) { return it.done; });
-    return '<section class="card score"><div class="ring" style="--p:' + p + '"><div>' + p + '%</div></div><h1>' + msg + '</h1><p class="muted">' + esc(R.label) + (R.exam ? ' · ' + (R.timeUp ? 'consegnata allo scadere del tempo' : 'consegnata dopo ' + fmtDur(R.sec)) : '') + (!R.exam && R.n < R.tot ? ' · interrotto dopo ' + R.n + (R.n === 1 ? ' domanda' : ' domande') + ' su ' + R.tot : '') + '</p>' +
+    var ring = sc ? '<div class="ring ' + (sc.pass ? 'pass' : 'fail') + '" style="--p:' + Math.round(100 * sc.vote / 30) + '"><div>' + fmtNum(sc.vote) + '<small>/30</small></div></div>'
+      : '<div class="ring" style="--p:' + p + '"><div>' + p + '%</div></div>';
+    var calc = sc ? '<p class="score-calc">' + R.c + ' giuste × 1 − ' + R.w + ' sbagliate × 0,6 = <b>' + fmtNum(sc.pts) + ' punti su ' + R.tot + '</b> → <b>' + fmtNum(sc.vote) + '/30</b> · ' + (sc.pass ? 'sufficienza raggiunta (da 18/30)' : 'sufficienza da 18/30') + '</p>' : '';
+    return '<section class="card score">' + ring + '<h1>' + msg + '</h1><p class="muted">' + esc(R.label) + (R.exam ? ' · ' + (R.timeUp ? 'consegnata allo scadere del tempo' : 'consegnata dopo ' + fmtDur(R.sec)) : '') + (!R.exam && R.n < R.tot ? ' · interrotto dopo ' + R.n + (R.n === 1 ? ' domanda' : ' domande') + ' su ' + R.tot : '') + '</p>' + calc +
       '<div class="tiles"><div class="tile ok"><b>' + R.c + '</b><span>Esatte</span></div><div class="tile ko"><b>' + R.w + '</b><span>Errate</span></div>' + (R.exam ? '<div class="tile"><b>' + skipped.length + '</b><span>Non risposte</span></div>' : '<div class="tile"><b>' + R.n + '</b><span>Risposte</span></div>') + '<div class="tile"><b>' + fmtDur(R.sec) + '</b><span>Tempo</span></div></div></section>' +
       '<section class="card"><div class="btn-row">' +
       (wrong.length ? '<button class="btn btn-teal" data-action="retry-wrong">Rifai subito le ' + wrong.length + ' sbagliate</button>' : '') +
@@ -774,7 +808,8 @@
     }).join('');
     var worst = DATA.filter(function (q) { return isActiveErr(st(q.id)); }).sort(function (a, b) { return st(b.id).w - st(a.id).w; }).slice(0, 5);
     var sess = p.sessions.slice(0, 12).map(function (s) {
-      return '<tr><td>' + fmtDateTime(s.t) + '</td><td>' + esc(s.label || '') + '</td><td class="num"><b>' + s.c + '/' + s.n + '</b> (' + pct(s.c, s.n) + '%)</td><td class="num">' + fmtDur(s.sec) + '</td></tr>';
+      var score = s.exam ? '<b>' + fmtNum(examScore(s.c, s.w || 0, s.tot).vote) + '/30</b> (' + s.c + ' esatte, ' + (s.w || 0) + ' errate)' : '<b>' + s.c + '/' + s.n + '</b> (' + pct(s.c, s.n) + '%)';
+      return '<tr><td>' + fmtDateTime(s.t) + '</td><td>' + esc(s.label || '') + '</td><td class="num">' + score + '</td><td class="num">' + fmtDur(s.sec) + '</td></tr>';
     }).join('');
     return '<button class="back" data-action="home">' + IC.back + ' Torna al quiz</button>' +
       '<section class="card"><div class="prof-head"><span class="avatar lg">' + esc(initial(p.name)) + '</span><div style="flex:1;min-width:180px"><h1>' + esc(p.name) + '</h1><p class="muted small">' + (p.email ? esc(p.email) + ' · ' : 'Solo su questo dispositivo · ') + 'creato il ' + fmtDate(p.created) + '</p></div>' +
@@ -792,6 +827,203 @@
       '<div class="btn-row"><button class="btn btn-ghost" data-action="export">Esporta backup</button><button class="btn btn-ghost" data-action="import">Importa backup</button></div>' +
       '<input type="file" id="import-file" accept="application/json,.json" hidden>' +
       '<div class="btn-row" style="margin-top:12px"><button class="btn btn-danger" data-action="reset">Azzera i progressi</button><button class="btn btn-danger" data-action="delete-profile">Elimina questo profilo</button></div></section>';
+  }
+
+  /* ----- dashboard admin (solo per l'account autorizzato: il server controlla email + PIN) ----- */
+  var ADM_REFRESH = 120000; // aggiornamento automatico ogni 2 minuti, solo con la dashboard aperta e visibile
+  var admTimer = null;
+  var VALID_IDS = DATA.map(function (q) { return q.id; });
+  var COMMON_DOMAINS = /^(gmail\.com|googlemail\.com|icloud\.com|me\.com|hotmail\.(it|com)|outlook\.(it|com)|live\.(it|com)|libero\.it|yahoo\.(it|com)|virgilio\.it|alice\.it|tiscali\.it|studio\.unibo\.it|unibo\.it)$/;
+  function stopAdminTimer() { clearInterval(admTimer); admTimer = null; }
+  function startAdminTimer() {
+    stopAdminTimer();
+    admTimer = setInterval(function () { if (document.visibilityState === 'visible' && S.view === 'admin') loadAdmin(); }, ADM_REFRESH);
+  }
+  function loadAdmin() {
+    var p = S.profile;
+    if (!p || !p.email || !p.pin) { S.adm = { error: 'Serve l\'accesso online con email e PIN.' }; return render(); }
+    if (S.admBusy) return;
+    S.admBusy = true; if (S.view === 'admin') render();
+    fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
+      body: JSON.stringify({ action: 'admin', email: p.email, pin: p.pin, valid: VALID_IDS }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (o) { o.status = r.status; return o; }); })
+      .then(function (o) {
+        S.admBusy = false;
+        if (o.status === 200 && o.users) S.adm = { data: o, at: Date.now() };
+        else if (o.status === 403) { S.adm = null; return setAdmin(false); }
+        else S.adm = { data: S.adm && S.adm.data, at: S.adm && S.adm.at, error: o.status === 429 || o.status === 401 ? pinMsg(o) : 'Non riesco a caricare i dati (errore ' + o.status + ').' };
+        if (S.view === 'admin') render();
+      }, function () {
+        S.admBusy = false;
+        S.adm = { data: S.adm && S.adm.data, at: S.adm && S.adm.at, error: 'Connessione assente: riprovo al prossimo aggiornamento.' };
+        if (S.view === 'admin') render();
+      });
+  }
+  function fmtWhen(ts) {
+    if (!ts) return '–';
+    var d = new Date(ts), hm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+    var y = new Date(); y.setDate(y.getDate() - 1);
+    if (dayKey(d) === dayKey()) return 'oggi ' + hm;
+    if (dayKey(d) === dayKey(y)) return 'ieri ' + hm;
+    return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2);
+  }
+  function shortDate(ts) { var d = new Date(ts); return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2); }
+  function avg(a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : 0; }
+  function r1(x) { return Math.round(x * 10) / 10; }
+  function admUsers(d) {
+    return d.users.map(function (u) {
+      var votes = u.exams.map(function (e) { return examScore(e.c, e.w, e.tot).vote; });
+      return {
+        u: u, acc: u.c + u.w ? Math.round(100 * u.c / (u.c + u.w)) : null,
+        nEx: votes.length, avgV: votes.length ? r1(avg(votes)) : null, bestV: votes.length ? Math.max.apply(null, votes) : null,
+        lastV: votes.length ? votes[0] : null,
+        domain: (u.email.split('@')[1] || '').toLowerCase()
+      };
+    });
+  }
+  var ADM_COLS = [
+    { k: 'name', t: 'Persona' }, { k: 'created', t: 'Iscritta/o' }, { k: 'last', t: 'Ultima volta' }, { k: 'days', t: 'Giorni di studio' },
+    { k: 'answers', t: 'Risposte date' }, { k: 'acc', t: 'Risposte giuste' }, { k: 'seen', t: 'Domande viste' }, { k: 'nEx', t: 'Simulazioni' }, { k: 'avgV', t: 'Voto medio' }
+  ];
+  function admSortVal(r, k) {
+    if (k === 'name') return (r.u.name || r.u.email).toLowerCase();
+    if (k === 'acc' || k === 'nEx' || k === 'avgV') return r[k] === null ? -1 : r[k];
+    return r.u[k] || 0;
+  }
+  function admFiltered() {
+    var rows = admUsers(S.adm.data), q = (S.admQ || '').trim().toLowerCase(), so = S.admSort;
+    if (q) rows = rows.filter(function (r) { return (r.u.name + ' ' + r.u.email).toLowerCase().indexOf(q) >= 0; });
+    return rows.sort(function (a, b) {
+      var x = admSortVal(a, so.k), y = admSortVal(b, so.k);
+      return (x < y ? -1 : x > y ? 1 : 0) * so.dir || (b.u.answers - a.u.answers);
+    });
+  }
+  function admRows() {
+    var rows = admFiltered();
+    if (!rows.length) return '<tr><td colspan="9" class="empty">Nessun risultato.</td></tr>';
+    return rows.map(function (r) {
+      var u = r.u, me = S.profile && u.email === nemail(S.profile.email);
+      var status = (u.locked ? ' <span class="count-pill" title="Bloccato per PIN sbagliati">bloccato</span>' : u.fails ? ' <span class="count-pill" title="PIN sbagliati di fila">' + u.fails + ' PIN errati</span>' : '') +
+        (!COMMON_DOMAINS.test(r.domain) ? ' <span class="count-pill warn" title="Dominio email insolito: forse un errore di battitura">email?</span>' : '');
+      var accCls = r.acc === null ? '' : r.acc >= 90 ? 'ok' : r.acc < 70 ? 'ko' : '';
+      return '<tr' + (u.answers ? '' : ' class="idle"') + '><td><b>' + esc(u.name || '—') + '</b>' + (me ? ' <span class="count-pill ok">tu</span>' : '') + status + '<small>' + esc(u.email) + '</small></td>' +
+        '<td class="num">' + shortDate(u.created) + '</td><td class="num">' + fmtWhen(u.last) + '</td><td class="num">' + u.days + '</td>' +
+        '<td class="num"><b>' + u.answers.toLocaleString('it-IT') + '</b></td><td class="num ' + accCls + '">' + (r.acc === null ? '–' : r.acc + '%') + '</td>' +
+        '<td class="num"><span class="seen"><i style="width:' + pct(u.seen, TOTAL) + '%"></i></span>' + u.seen + '</td>' +
+        '<td class="num">' + (r.nEx || '–') + '</td><td class="num">' + (r.avgV === null ? '–' : '<b class="' + (r.avgV >= EXAM_PASS ? 'pass' : 'fail') + '">' + fmtNum(r.avgV) + '</b><small>max ' + fmtNum(r.bestV) + '</small>') + '</td></tr>';
+    }).join('');
+  }
+  function bars(items, cls) {
+    var max = Math.max.apply(null, items.map(function (x) { return x.v; }).concat([1]));
+    return '<div class="bars ' + (cls || '') + '">' + items.map(function (x) {
+      return '<div class="bar-col" title="' + esc(x.label + ': ' + x.v.toLocaleString('it-IT')) + '"><span class="bv">' + (x.v ? x.v.toLocaleString('it-IT') : '') + '</span><i style="height:' + Math.max(x.v ? 3 : 0, Math.round(100 * x.v / max)) + '%"></i><span class="bl">' + esc(x.short) + '</span></div>';
+    }).join('') + '</div>';
+  }
+  function vAdmin() {
+    var A = S.adm;
+    var head = '<button class="back" data-action="home">' + IC.back + ' Torna al quiz</button>' +
+      '<section class="card adm-head"><div><span class="pill">Solo per te</span><h1>Dashboard</h1><p class="muted small">' +
+      (A && A.at ? 'Aggiornata ' + fmtWhen(A.at) + ' · si aggiorna da sola ogni 2 minuti mentre è aperta' : 'Caricamento dei dati…') + '</p></div>' +
+      '<div class="btn-row"><button class="btn btn-sm btn-ghost" data-action="adm-refresh"' + (S.admBusy ? ' disabled' : '') + '>' + (S.admBusy ? 'Aggiorno…' : 'Aggiorna ora') + '</button>' +
+      (A && A.data ? '<button class="btn btn-sm btn-ghost" data-action="adm-csv">Scarica CSV</button>' : '') + '</div></section>' +
+      (A && A.error ? '<section class="card notice"><b>' + esc(A.error) + '</b></section>' : '');
+    if (!A || !A.data) return head;
+    var d = A.data, rows = admUsers(d), now = Date.now(), today = dayKey();
+    var active = rows.filter(function (r) { return r.u.answers > 0; });
+    var answers = rows.reduce(function (a, r) { return a + r.u.answers; }, 0);
+    var votes = []; rows.forEach(function (r) { r.u.exams.forEach(function (e) { votes.push(examScore(e.c, e.w, e.tot).vote); }); });
+    var week = now - 7 * 864e5;
+    var act7 = active.filter(function (r) { return r.u.last >= week; }).length;
+    var back = active.filter(function (r) { return r.u.days >= 2; }).length;
+    var todayU = (d.perDay[today] || {}).users || 0, todayA = (d.perDay[today] || {}).answers || 0;
+    var kpi = function (v, l, sub, cls) { return '<div class="tile ' + (cls || '') + '"><b>' + v + '</b><span>' + l + '</span>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>'; };
+    var kpis = '<section class="card"><h2>In breve</h2><div class="tiles adm-kpi">' +
+      kpi(rows.length, 'Iscritti', rows.length - active.length + ' senza risposte') +
+      kpi(active.length, 'Attivi', pct(active.length, rows.length) + '% degli iscritti', 'teal') +
+      kpi(todayU, 'Attivi oggi', todayA.toLocaleString('it-IT') + ' risposte oggi') +
+      kpi(act7, 'Attivi ultimi 7 giorni') +
+      kpi(answers.toLocaleString('it-IT'), 'Risposte date', Math.round(answers / Math.max(1, active.length)) + ' per persona attiva') +
+      kpi(pct(back, active.length) + '%', 'Tornati', 'attivi in almeno 2 giorni diversi') +
+      kpi(votes.length, 'Simulazioni', rows.filter(function (r) { return r.nEx; }).length + ' persone') +
+      kpi(votes.length ? fmtNum(r1(avg(votes))) + '/30' : '–', 'Voto medio simulazioni', votes.length ? pct(votes.filter(function (v) { return v >= EXAM_PASS; }).length, votes.length) + '% sufficienti' : '', 'ok') +
+      '</div><p class="muted small" style="margin-top:12px">Voti ricalcolati per tutte le simulazioni con le regole dell\'esame (+1, 0, −0,6, in trentesimi), anche per quelle fatte prima di questa versione. Contano solo le ' + TOTAL + ' domande della banca attuale.</p></section>';
+    // ultimi 21 giorni
+    var days = [];
+    for (var i = 20; i >= 0; i--) { var x = new Date(); x.setDate(x.getDate() - i); days.push(x); }
+    var signups = {}; rows.forEach(function (r) { var k = dayKey(new Date(r.u.created)); signups[k] = (signups[k] || 0) + 1; });
+    var ser = function (f) { return days.map(function (x) { var k = dayKey(x); return { label: fmtDate(x.getTime()), short: String(x.getDate()), v: f(k) }; }); };
+    var charts = '<section class="card"><h2>Ultimi 21 giorni</h2>' +
+      '<h3 class="adm-h3">Persone attive al giorno</h3>' + bars(ser(function (k) { return (d.perDay[k] || {}).users || 0; }), 'teal') +
+      '<h3 class="adm-h3">Risposte date al giorno</h3>' + bars(ser(function (k) { return (d.perDay[k] || {}).answers || 0; })) +
+      '<h3 class="adm-h3">Nuove iscrizioni al giorno</h3>' + bars(ser(function (k) { return signups[k] || 0; }), 'amber') + '</section>';
+    // imbuto
+    var steps = [
+      ['Iscritti', rows.length], ['Hanno risposto ad almeno 1 domanda', active.length],
+      ['Almeno 100 risposte', rows.filter(function (r) { return r.u.answers >= 100; }).length],
+      ['Almeno 1 simulazione', rows.filter(function (r) { return r.nEx > 0; }).length],
+      ['Hanno visto il 90% della banca', rows.filter(function (r) { return r.u.seen >= 0.9 * TOTAL; }).length]
+    ];
+    var funnel = '<section class="card"><h2>Imbuto di utilizzo</h2>' + steps.map(function (s) {
+      return '<div class="cbar"><div class="cbar-top"><span>' + s[0] + '</span><span><b>' + s[1] + '</b> · ' + pct(s[1], rows.length) + '%</span></div><div class="track"><i class="g" style="width:' + pct(s[1], rows.length) + '%"></i></div></div>';
+    }).join('') + '</section>';
+    // tabella
+    var so = S.admSort;
+    var table = '<section class="card"><div class="adm-tools"><h2>Persone (' + rows.length + ')</h2><input class="input" id="adm-q" type="search" placeholder="Cerca nome o email" value="' + esc(S.admQ || '') + '" aria-label="Cerca nome o email"></div>' +
+      '<div class="adm-scroll"><table class="sess adm-table"><thead><tr>' + ADM_COLS.map(function (c) {
+        return '<th class="' + (c.k === 'name' ? '' : 'num') + '"><button data-action="adm-sort" data-k="' + c.k + '">' + c.t + (so.k === c.k ? (so.dir < 0 ? ' ↓' : ' ↑') : '') + '</button></th>';
+      }).join('') + '</tr></thead><tbody id="adm-tbody">' + admRows() + '</tbody></table></div>' +
+      '<p class="muted small" style="margin-top:12px"><b>Risposte date</b>: tutte, anche le domande rifatte. <b>Risposte giuste</b>: % sul totale delle risposte. <b>Domande viste</b>: domande diverse fatte almeno una volta, su ' + TOTAL + '. <b>Voto medio</b>: media delle simulazioni in trentesimi (max = la migliore). Clicca un\'intestazione per ordinare.</p></section>';
+    // domande più difficili
+    var pq = Object.keys(d.perQ).map(function (id) { var a = d.perQ[id]; return { q: BY_ID[id], people: a[0], n: a[1], c: a[2], w: a[3] }; })
+      .filter(function (x) { return x.q && x.people >= 5 && x.c + x.w >= 10; });
+    pq.forEach(function (x) { x.err = x.w / (x.c + x.w); });
+    var hard = pq.slice().sort(function (a, b) { return b.err - a.err; }).slice(0, 12);
+    var hardHtml = '<section class="card"><h2>Le domande più sbagliate</h2><p class="muted small" style="margin-bottom:12px">Tra le domande fatte da almeno 5 persone. Utile per capire dove si sbaglia di più (e per controllare che la risposta giusta sia davvero giusta).</p>' +
+      hard.map(function (x) {
+        return '<details class="rev"><summary><span class="dot ko pctdot">' + Math.round(100 * x.err) + '%</span><span class="rq">' + esc(x.q.q) + '<small>' + esc(chName(x.q.c)) + ' · ' + x.people + ' persone · ' + (x.c + x.w) + ' risposte</small></span><span class="chev">' + IC.chev + '</span></summary>' +
+          '<div class="rev-body"><div class="line ok">Risposta corretta: ' + esc(x.q.o[x.q.a]) + '</div>' + expBox(x.q, 'neutral', 'Spiegazione') + '</div></details>';
+      }).join('') + '</section>';
+    // per argomento
+    var chap = CH.map(function (c, i) {
+      var qs = DATA.filter(function (q) { return q.c === i; }), cc = 0, ww = 0, seenBy = 0;
+      qs.forEach(function (q) { var a = d.perQ[q.id]; if (!a) return; cc += a[2]; ww += a[3]; if (a[0]) seenBy++; });
+      var acc = cc + ww ? Math.round(100 * cc / (cc + ww)) : 0;
+      return '<div class="cbar"><div class="cbar-top"><span>' + esc(chName(i)) + '</span><span>' + acc + '% giuste · ' + (cc + ww).toLocaleString('it-IT') + ' risposte · ' + qs.length + ' domande</span></div><div class="track"><i class="g" style="width:' + acc + '%"></i><i class="r" style="width:' + (cc + ww ? 100 - acc : 0) + '%"></i></div></div>';
+    }).join('');
+    var chapHtml = '<section class="card"><h2>Risposte giuste per argomento</h2>' + chap + '</section>';
+    // dati e parte tecnica
+    var sizes = rows.map(function (r) { return r.u.size; }), biggest = Math.max.apply(null, sizes.concat([0]));
+    var never = DATA.filter(function (q) { var a = d.perQ[q.id]; return !a || !a[0]; }).length;
+    var odd = rows.filter(function (r) { return !COMMON_DOMAINS.test(r.domain); });
+    var locked = rows.filter(function (r) { return r.u.locked; }).length, failing = rows.filter(function (r) { return r.u.fails > 0 && !r.u.locked; }).length;
+    var saves = rows.reduce(function (a, r) { return a + (r.u.rev || 0); }, 0);
+    var li = function (k, v) { return '<div class="ex-row"><span>' + k + '</span><b>' + v + '</b></div>'; };
+    var tech = '<section class="card"><h2>Lato sviluppo</h2><div class="ex-hist">' +
+      li('Salvataggi online totali (≈ chiamate di salvataggio alla funzione)', saves.toLocaleString('it-IT')) +
+      li('Spazio usato su Netlify Blobs', Math.round(d.bytes / 1024).toLocaleString('it-IT') + ' KB') +
+      li('Profilo più grande (limite 1.500 KB)', Math.round(biggest / 1024) + ' KB') +
+      li('Domande della banca mai fatte da nessuno', never + ' su ' + TOTAL) +
+      li('Account bloccati ora per PIN sbagliati', locked) +
+      li('Account con PIN sbagliati di recente', failing) +
+      li('Profili eliminati', d.deleted || 0) +
+      li('Email con dominio insolito (possibili errori di battitura)', odd.length ? odd.map(function (r) { return esc(r.u.email); }).join(', ') : 'nessuna') +
+      li('Costo di questa pagina', '1 chiamata alla funzione ogni aggiornamento (' + rows.length + ' profili letti)') +
+      '</div></section>';
+    return head + kpis + charts + table + funnel + hardHtml + chapHtml + tech;
+  }
+  function admCsv() {
+    var rows = admFiltered();
+    var cell = function (v) { v = v === null || v === undefined ? '' : String(v); return /[";\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var lines = [['Nome', 'Email', 'Iscritta/o', 'Ultima volta', 'Giorni di studio', 'Risposte date', 'Risposte giuste %', 'Domande viste', 'Simulazioni', 'Voto medio', 'Voto migliore'].join(';')];
+    rows.forEach(function (r) {
+      var u = r.u;
+      lines.push([u.name, u.email, fmtDate(u.created), u.last ? fmtDateTime(u.last) : '', u.days, u.answers, r.acc === null ? '' : r.acc, u.seen, r.nEx, r.avgV === null ? '' : fmtNum(r.avgV), r.bestV === null ? '' : fmtNum(r.bestV)].map(cell).join(';'));
+    });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'quiz-fisiologia-utenti-' + dayKey() + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
   }
 
   /* ---------- modale e toast ---------- */
@@ -827,10 +1059,12 @@
       go(S.profile ? 'home' : 'profiles');
     },
     'exam-start': function () {
-      modal({ title: 'Iniziare la simulazione?', text: EXAM_N + ' domande da tutti gli argomenti' + (XC >= 0 ? ' (senza le aggiuntive)' : '') + ', ' + EXAM_MIN + ' minuti di tempo. Il timer parte subito e continua anche se chiudi la pagina.', ok: 'Inizia', cb: startExam });
+      modal({ title: 'Iniziare la simulazione?', text: EXAM_N + ' domande da tutti gli argomenti' + (XC >= 0 ? ' (senza le aggiuntive)' : '') + ', ' + EXAM_MIN + ' minuti di tempo. Risposta giusta +1, non data 0, sbagliata −0,6: se non sei sicura/o, a volte conviene lasciarla vuota. Il timer parte subito e continua anche se chiudi la pagina.', ok: 'Inizia', cb: startExam });
     },
     'exam-resume': function () { var e = loadExam(); if (!e) return render(); S.exam = e; openExam(); },
-    'ex-answer': function (el) { var E = S.exam; if (!E) return; E.items[E.idx].sel = +el.getAttribute('data-pos'); saveExam(); render(); },
+    // ricliccare la risposta scelta la toglie (con la penalità -0,6 lasciare in bianco è una scelta)
+    'ex-answer': function (el) { var E = S.exam; if (!E) return; var it = E.items[E.idx], pos = +el.getAttribute('data-pos'); it.sel = it.sel === pos ? null : pos; saveExam(); render(); },
+    'ex-clear': function () { var E = S.exam; if (!E) return; E.items[E.idx].sel = null; saveExam(); render(); },
     'ex-next': function () { var E = S.exam; if (E && E.idx < E.items.length - 1) { E.idx++; saveExam(); render(); window.scrollTo(0, 0); } },
     'ex-prev': function () { var E = S.exam; if (E && E.idx > 0) { E.idx--; saveExam(); render(); window.scrollTo(0, 0); } },
     'ex-go': function (el) { var E = S.exam; if (!E) return; E.idx = +el.getAttribute('data-i'); saveExam(); render(); window.scrollTo(0, 0); },
@@ -845,11 +1079,20 @@
     },
     profile: function () { go('profile'); },
     errors: function () { S.errTab = 'todo'; go('errors'); },
+    admin: function () { if (!S.admin) return; go('admin'); loadAdmin(); startAdminTimer(); },
+    'adm-refresh': function () { loadAdmin(); startAdminTimer(); },
+    'adm-csv': function () { if (S.adm && S.adm.data) admCsv(); },
+    'adm-sort': function (el) {
+      var k = el.getAttribute('data-k'), so = S.admSort;
+      S.admSort = so.k === k ? { k: k, dir: -so.dir } : { k: k, dir: k === 'name' ? 1 : -1 };
+      go('admin', true);
+    },
     'pick-profile': function (el) {
       var p = loadProfile(el.getAttribute('data-id')); if (!p) return;
+      S.admin = false; S.adm = null;
       S.profile = p; index.current = p.id; saveIndex(); applySavedSetup(); fixCount(); go('home'); pull();
     },
-    'switch-profile': function () { clearInterval(examTick); S.exam = null; go('profiles'); },
+    'switch-profile': function () { clearInterval(examTick); S.exam = null; S.admin = false; S.adm = null; go('profiles'); },
     'set-count': function (el) { var v = el.getAttribute('data-v'); S.setup.count = v === 'all' ? 'all' : +v; persistSetup(); go('home', true); },
     'toggle-ch': function (el) {
       var v = el.getAttribute('data-v'), chs = S.setup.chapters;
@@ -896,7 +1139,7 @@
     'back-login': function () { S.formErr = ''; go(S.pending.fromId ? 'link' : 'profiles'); },
     logout: function () {
       var p = S.profile;
-      var doIt = function () { removeLocal(p.id); S.profile = null; S.pending = {}; go('profiles'); toast('Sei uscita/o. I tuoi progressi restano salvati online.'); };
+      var doIt = function () { removeLocal(p.id); S.profile = null; S.pending = {}; S.admin = false; S.adm = null; go('profiles'); toast('Sei uscita/o. I tuoi progressi restano salvati online.'); };
       if (!p.dirty) return doIt();
       push().then(function () {
         if (S.profile && S.profile.dirty) modal({ title: 'Uscire senza sincronizzare?', text: 'Alcuni progressi recenti non sono ancora stati salvati online (manca la connessione). Se esci ora andranno persi.', ok: 'Esci comunque', danger: true, cb: doIt });
@@ -946,6 +1189,12 @@
     if (!el || el.disabled) return;
     var fn = ACT[el.getAttribute('data-action')];
     if (fn) fn(el, ev);
+  });
+  // ricerca nella tabella della dashboard: aggiorna solo le righe, così il campo non perde il cursore
+  document.addEventListener('input', function (ev) {
+    if (ev.target.id !== 'adm-q' || !S.adm || !S.adm.data) return;
+    S.admQ = ev.target.value;
+    var tb = document.getElementById('adm-tbody'); if (tb) tb.innerHTML = admRows();
   });
   document.addEventListener('change', function (ev) {
     var el = ev.target, k = el.getAttribute && el.getAttribute('data-change');
