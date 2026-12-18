@@ -94,7 +94,8 @@ Netlify gratuito, collegandola a questo repository pubblico.
   QUIZ_CENTRAL_URL per cambiarlo). Ha i profili creati prima delle istanze.
 - Primo accesso su un'istanza con email + PIN già usati: la funzione chiede il
   profilo al centrale (che controlla il PIN) e lo copia nell'istanza.
-- Ogni 3 ore la funzione programmata netlify/functions/report.mjs manda al
+- Alle 12 e alle 20 (ora italiana d'inverno; d'estate 13 e 21, perché
+  Netlify usa l'ora UTC) la funzione programmata netlify/functions/report.mjs manda al
   centrale una copia dei profili dell'istanza, senza PIN, salt e impronte.
   Il centrale la salva (netlify/functions/stats.mjs, store "istanze") e la
   dashboard admin del centrale somma tutte le istanze (se una persona è in più

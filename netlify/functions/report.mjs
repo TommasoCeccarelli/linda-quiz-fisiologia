@@ -1,4 +1,4 @@
-// Ogni 3 ore questa istanza manda al sito centrale una copia dei profili (senza PIN, salt e impronte),
+// Due volte al giorno (12 e 20) questa istanza manda al sito centrale una copia dei profili (senza PIN, salt e impronte),
 // così il proprietario del quiz vede le statistiche di tutte le istanze nella sua dashboard.
 // Sul sito centrale non fa niente. Per spegnerla: variabile d'ambiente QUIZ_REPORT = "off".
 import { getStore } from "@netlify/blobs";
@@ -24,4 +24,5 @@ export default async (req, context) => {
   return new Response(r ? "inviato " + profiles.length + " (" + r.status + ")" : "centrale non raggiungibile");
 };
 
-export const config = { schedule: "15 */3 * * *" };
+// alle 12 e alle 20 ora italiana d'inverno (Netlify usa l'ora UTC; d'estate diventano le 13 e le 21)
+export const config = { schedule: "0 11,19 * * *" };
