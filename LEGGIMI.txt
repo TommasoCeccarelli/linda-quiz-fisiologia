@@ -86,6 +86,25 @@ tabella delle persone (ordinabile, con ricerca e CSV), utenti attivi e risposte
 per giorno, imbuto di utilizzo, domande più sbagliate, risultati per argomento
 e dati tecnici. Si aggiorna ogni 2 minuti solo mentre è aperta.
 
+ISTANZE PERSONALI E SITO CENTRALE (DAL 18/12/2026)
+Chiunque può pubblicare una sua copia ("istanza") del quiz sul proprio account
+Netlify gratuito, collegandola a questo repository pubblico.
+- Ogni istanza salva i suoi profili nei SUOI Netlify Blobs (store "profili-quiz").
+- Sito centrale: https://quiz-fisiologia-linda.netlify.app (variabile
+  QUIZ_CENTRAL_URL per cambiarlo). Ha i profili creati prima delle istanze.
+- Primo accesso su un'istanza con email + PIN già usati: la funzione chiede il
+  profilo al centrale (che controlla il PIN) e lo copia nell'istanza.
+- Ogni 3 ore la funzione programmata netlify/functions/report.mjs manda al
+  centrale una copia dei profili dell'istanza, senza PIN, salt e impronte.
+  Il centrale la salva (netlify/functions/stats.mjs, store "istanze") e la
+  dashboard admin del centrale somma tutte le istanze (se una persona è in più
+  posti conta il profilo più recente). Per spegnere l'invio: variabile
+  d'ambiente QUIZ_REPORT = off.
+- L'indirizzo /api/stats non ha password (il repo è pubblico): al massimo
+  qualcuno può mandare dati finti nelle statistiche, non leggere i profili.
+- Nella schermata di accesso c'è scritto che i progressi (mai il PIN) sono
+  visibili al creatore del quiz per le statistiche.
+
 SEZIONE "QUIZ FATTO IN AULA" (TOLTA L'11/12/2026)
 La sezione con il ripasso a quiz della lezione 18 (dispensa p. 186) è stata
 tolta su richiesta di Linda: sono quiz dell'anno scorso e le 14 domande sono

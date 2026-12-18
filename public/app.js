@@ -445,7 +445,7 @@
       '<label class="f-lab" for="f-pin">PIN (4 cifre)</label><input class="input pin" id="f-pin" name="pin"' + PIN_ATTR + ' placeholder="••••">' +
       errLine() +
       '<button class="btn btn-teal" type="submit">Entra</button></form>' +
-      '<p class="muted small" style="margin-top:12px">Prima volta? Scrivi la tua email e scegli un PIN di 4 cifre: ti chiederemo il nome e di confermare il PIN.</p></section>';
+      '<p class="muted small" style="margin-top:12px">Prima volta? Scrivi la tua email e scegli un PIN di 4 cifre: ti chiederemo il nome e di confermare il PIN. Se hai già usato il quiz su un altro indirizzo, entra con la stessa email e lo stesso PIN: i progressi vengono copiati qui. I progressi (mai il PIN) sono visibili al creatore del quiz per le statistiche.</p></section>';
   }
   function vCreate() {
     var P = S.pending, from = P.fromId ? loadProfile(P.fromId) : null;
@@ -906,7 +906,7 @@
       var status = (u.locked ? ' <span class="count-pill" title="Bloccato per PIN sbagliati">bloccato</span>' : u.fails ? ' <span class="count-pill" title="PIN sbagliati di fila">' + u.fails + ' PIN errati</span>' : '') +
         (!COMMON_DOMAINS.test(r.domain) ? ' <span class="count-pill warn" title="Dominio email insolito: forse un errore di battitura">email?</span>' : '');
       var accCls = r.acc === null ? '' : r.acc >= 90 ? 'ok' : r.acc < 70 ? 'ko' : '';
-      return '<tr' + (u.answers ? '' : ' class="idle"') + '><td><b>' + esc(u.name || '—') + '</b>' + (me ? ' <span class="count-pill ok">tu</span>' : '') + status + '<small>' + esc(u.email) + '</small></td>' +
+      return '<tr' + (u.answers ? '' : ' class="idle"') + '><td><b>' + esc(u.name || '—') + '</b>' + (me ? ' <span class="count-pill ok">tu</span>' : '') + status + '<small>' + esc(u.email) + (u.site ? ' · ' + esc(u.site.replace(/^https?:\/\//, '')) : '') + '</small></td>' +
         '<td class="num">' + shortDate(u.created) + '</td><td class="num">' + fmtWhen(u.last) + '</td><td class="num">' + u.days + '</td>' +
         '<td class="num"><b>' + u.answers.toLocaleString('it-IT') + '</b></td><td class="num ' + accCls + '">' + (r.acc === null ? '–' : r.acc + '%') + '</td>' +
         '<td class="num"><span class="seen"><i style="width:' + pct(u.seen, TOTAL) + '%"></i></span>' + u.seen + '</td>' +
@@ -1006,6 +1006,7 @@
       li('Account bloccati ora per PIN sbagliati', locked) +
       li('Account con PIN sbagliati di recente', failing) +
       li('Profili eliminati', d.deleted || 0) +
+      li('Altre istanze collegate', d.sites && d.sites.length ? d.sites.map(function (s) { return esc(s.site.replace(/^https?:\/\//, '')) + ' (' + s.profiles + ' profili, ' + fmtWhen(s.at) + ')'; }).join(', ') : 'nessuna') +
       li('Email con dominio insolito (possibili errori di battitura)', odd.length ? odd.map(function (r) { return esc(r.u.email); }).join(', ') : 'nessuna') +
       li('Costo di questa pagina', '1 chiamata alla funzione ogni aggiornamento (' + rows.length + ' profili letti)') +
       '</div></section>';

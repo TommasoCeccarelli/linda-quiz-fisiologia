@@ -11,6 +11,14 @@ const LOCK_MS = 15 * 60 * 1000;
 // L'unico account che può aprire la dashboard (si può cambiare con la variabile d'ambiente QUIZ_ADMIN_EMAIL).
 const ADMIN_EMAIL = String(process.env.QUIZ_ADMIN_EMAIL || "tommaso.ceccarelli200@gmail.com").trim().toLowerCase();
 
+// Sito centrale: raccoglie le statistiche di tutte le istanze (vedi report.mjs e stats.mjs) e conserva
+// i profili creati prima delle istanze, che vengono copiati in automatico al primo accesso.
+export const CENTRAL_URL = String(process.env.QUIZ_CENTRAL_URL || "https://quiz-fisiologia-linda.netlify.app").replace(/\/+$/, "");
+export function isCentral(siteUrl) {
+  if (process.env.QUIZ_ROLE) return process.env.QUIZ_ROLE === "central";
+  try { return new URL(siteUrl).host === new URL(CENTRAL_URL).host; } catch { return false; }
+}
+
 const normEmail = (e) => String(e || "").trim().toLowerCase();
 const validEmail = (e) => e.length <= 120 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const validPin = (p) => /^\d{4}$/.test(String(p || ""));
@@ -47,7 +55,7 @@ export function adminStats(records, valid, now = Date.now()) {
   const useAll = ok.size === 0;
   const users = [], perQ = {}, perDay = {};
   let deleted = 0, bytes = 0;
-  for (const { key, rec, size } of records) {
+  for (const { key, rec, size, site } of records) {
     bytes += size || 0;
     if (!rec || rec.deleted || !rec.profile) { deleted++; continue; }
     const p = rec.profile, q = p.q || {};
@@ -71,7 +79,8 @@ export function adminStats(records, valid, now = Date.now()) {
     users.push({
       email: p.email || key.replace(/^u:/, ""), name: p.name || "", created: p.created || 0, last,
       days: Object.keys(days).length, answers, c, w, seen, sessions: sessions.length, exams,
-      rev: p.rev || 0, size: size || 0, fails: rec.fails || 0, locked: !!(rec.lockUntil && rec.lockUntil > now)
+      rev: p.rev || 0, size: size || 0, fails: rec.fails || 0, locked: !!(rec.lockUntil && rec.lockUntil > now),
+      site: site || ""
     });
   }
   return { generated: now, total: users.length, deleted, bytes, bank: useAll ? null : ok.size, users, perQ, perDay };
@@ -96,7 +105,35 @@ async function checkPin(store, key, rec, pin) {
   return null;
 }
 
-export default async (req) => {
+// chiede al sito centrale il profilo con questa email e questo PIN (null se non c'è o se il centrale non risponde)
+async function fromCentral(email, pin) {
+  try {
+    const r = await fetch(CENTRAL_URL + "/api/profile", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "login", email, pin }), signal: AbortSignal.timeout(8000)
+    });
+    const o = await r.json().catch(() => ({}));
+    if (r.ok && o.profile) return { profile: o.profile };
+    if (r.status === 401 || r.status === 429) return { error: o.error, retryIn: o.retryIn, left: o.left, status: r.status };
+  } catch {}
+  return null;
+}
+
+// profili arrivati dalle altre istanze (store "istanze", un elemento per sito): [{ key, rec, size, site }]
+async function instanceRecords() {
+  const st = getStore({ name: "istanze", consistency: "strong" });
+  const { blobs } = await st.list();
+  const out = [], sites = [];
+  for (const b of blobs) {
+    const snap = await st.get(b.key, { type: "json" }).catch(() => null);
+    if (!snap || !Array.isArray(snap.profiles)) continue;
+    sites.push({ site: snap.site, at: snap.at, profiles: snap.profiles.length });
+    for (const x of snap.profiles) out.push({ key: "u:" + (x.profile && x.profile.email), rec: x, size: x.size || 0, site: snap.site });
+  }
+  return { records: out, sites };
+}
+
+export default async (req, context) => {
   if (req.method !== "POST") return json({ error: "metodo_non_supportato" }, 405);
   const text = await req.text();
   if (text.length > MAX_BYTES) return json({ error: "troppo_grande" }, 413);
@@ -124,6 +161,18 @@ export default async (req) => {
     return json({ ok: true, rev: 1, profile: prof });
   }
 
+  if (!live && !rec && action === "login" && !isCentral(context && context.site && context.site.url)) {
+    // primo accesso su questa istanza: se il profilo esiste sul sito centrale lo copio qui (stesso PIN)
+    const moved = await fromCentral(email, body.pin);
+    if (moved && moved.error) return json({ error: moved.error, retryIn: moved.retryIn, left: moved.left }, moved.status);
+    if (moved && moved.profile) {
+      const salt = randomBytes(16).toString("hex");
+      const prof = clean(moved.profile);
+      prof.email = email; prof.saved = Date.now();
+      await store.setJSON(key, { profile: prof, salt, pinHash: hashPin(body.pin, salt), fails: 0, lockUntil: 0, from: CENTRAL_URL });
+      return json({ profile: prof, migrated: true });
+    }
+  }
   if (!live) return json({ error: "non_esiste", deletedId: rec && rec.deleted ? rec.id : null }, 404);
   const bad = await checkPin(store, key, live, body.pin);
   if (bad) return bad;
@@ -140,7 +189,23 @@ export default async (req) => {
       try { rec = JSON.parse(text); } catch {}
       return { key: b.key, rec, size: text ? Buffer.byteLength(text) : 0 };
     }));
-    return json(adminStats(records, body.valid));
+    // sul sito centrale aggiungo i profili delle altre istanze; se una persona è in più posti tengo il più recente
+    let sites = [];
+    if (isCentral(context && context.site && context.site.url)) {
+      const inst = await instanceRecords();
+      sites = inst.sites;
+      const best = new Map();
+      for (const r of records.concat(inst.records)) {
+        const p = r.rec && !r.rec.deleted && r.rec.profile;
+        const k = p ? normEmail(p.email || r.key.replace(/^u:/, "")) : r.key + "#" + best.size;
+        const cur = best.get(k);
+        if (!cur || (p && (p.saved || 0) > ((cur.rec.profile && cur.rec.profile.saved) || 0))) best.set(k, r);
+      }
+      records.length = 0; records.push(...best.values());
+    }
+    const stats = adminStats(records, body.valid);
+    stats.sites = sites;
+    return json(stats);
   }
 
   if (action === "save") {
