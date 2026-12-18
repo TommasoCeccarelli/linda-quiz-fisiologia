@@ -445,7 +445,7 @@
       '<label class="f-lab" for="f-pin">PIN (4 cifre)</label><input class="input pin" id="f-pin" name="pin"' + PIN_ATTR + ' placeholder="••••">' +
       errLine() +
       '<button class="btn btn-teal" type="submit">Entra</button></form>' +
-      '<p class="muted small" style="margin-top:12px">Prima volta? Scrivi la tua email e scegli un PIN di 4 cifre: ti chiederemo il nome e di confermare il PIN. Se hai già usato il quiz su un altro indirizzo, entra con la stessa email e lo stesso PIN: i progressi vengono copiati qui. I progressi (mai il PIN) sono visibili al creatore del quiz per le statistiche.</p></section>';
+      '<p class="muted small" style="margin-top:12px">Prima volta? Scrivi la tua email e scegli un PIN di 4 cifre: ti chiederemo il nome e di confermare il PIN. Se hai già usato il quiz su un altro indirizzo, entra con la stessa email e lo stesso PIN: i progressi vengono copiati qui.</p></section>';
   }
   function vCreate() {
     var P = S.pending, from = P.fromId ? loadProfile(P.fromId) : null;

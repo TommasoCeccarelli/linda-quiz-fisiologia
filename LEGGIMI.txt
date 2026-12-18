@@ -103,8 +103,6 @@ Netlify gratuito, collegandola a questo repository pubblico.
   d'ambiente QUIZ_REPORT = off.
 - L'indirizzo /api/stats non ha password (il repo è pubblico): al massimo
   qualcuno può mandare dati finti nelle statistiche, non leggere i profili.
-- Nella schermata di accesso c'è scritto che i progressi (mai il PIN) sono
-  visibili al creatore del quiz per le statistiche.
 
 SEZIONE "QUIZ FATTO IN AULA" (TOLTA L'11/12/2026)
 La sezione con il ripasso a quiz della lezione 18 (dispensa p. 186) è stata
